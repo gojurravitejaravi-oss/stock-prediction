@@ -38,12 +38,20 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-## ⚠️ Limitations
-- Trained on one stock and a small dataset (236 sequences)
-- Forecast accuracy has not been compared with a simple baseline such as "price stays the same"
-- The price scaler was not saved from training, so the app refits it on the latest data
-- Other tickers are experimental
-- Forecast dates skip weekends but not market holidays
-- 📊 **Evaluation:** In a backtest on 10 US stocks (2013–2018), the model's average 7-day forecast error was 5.6%, versus 2.2% for a "price stays the same" baseline. See [results](stock_evaluation_results.pdf).
+## 📊 Evaluation
+In a backtest on 10 US stocks (2013–2018), the model's average 7-day forecast error was 5.6%, versus 2.2% for a "price stays the same" baseline. See [results](stock_evaluation_results.pdf).
 
-##
+## ⚠️ Limitations
+- Less accurate than the baseline on all 10 stocks tested
+- Trained on one stock and a small dataset (236 sequences)
+- The price scaler was not saved from training, so the app refits it on the latest data
+- Indian and other non-US stocks were not tested
+- Forecast dates skip weekends but not market holidays
+
+## 🔮 Future Improvements
+- Predict daily returns instead of prices
+- Train on more stocks and a longer history
+- Save the scaler with the model
+
+## 👤 Author
+[gojurravitejaravi-oss](https://github.com/gojurravitejaravi-oss)
