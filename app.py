@@ -1,68 +1,70 @@
-import os
-os.environ["TF_USE_LEGACY_KERAS"] = "1"
-
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 import yfinance as yf
-import pandas as pd
-import numpy as np
-import tf_keras  # use legacy keras
-from tf_keras.models import load_model
+from keras.models import load_model
 from sklearn.preprocessing import MinMaxScaler
-import plotly.graph_objects as go
+
+FEATURES = ["Close", "MA50", "Volume"]  # same order as in training
+STEPS, DAYS = 60, 7
+
+st.set_page_config(page_title="Stock Prediction Bi-LSTM", layout="wide")
+st.title("📈 Stock Price Forecast: Bi-LSTM (7 days)")
+st.warning("Learning project only. Not financial advice. The model was trained on AAPL data.")
+
 
 @st.cache_resource
 def load_bilstm():
-    model = tf_keras.models.load_model("bilstm_7day.h5", compile=False)
-    return model
+    return load_model("bilstm_7day.h5", compile=False)
+
+
+@st.cache_data(ttl=3600)
+def get_data(ticker):
+    df = yf.download(ticker, period="2y", progress=False, auto_adjust=True)
+    if df is None or df.empty:
+        return pd.DataFrame()
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = df.columns.get_level_values(0)
+    df["MA50"] = df["Close"].rolling(50).mean()
+    return df[FEATURES].dropna()
+
+
+def forecast(model, df):
+    window = df.tail(302)  # same number of rows the training scaler saw
+    scaler = MinMaxScaler()
+    scaled = scaler.fit_transform(window.to_numpy())
+    output = model.predict(scaled[-STEPS:][np.newaxis], verbose=0)[0]  # all 7 days at once
+    low, high = scaler.data_min_[0], scaler.data_max_[0]  # Close column
+    return output * (high - low) + low
+
 
 model = load_bilstm()
-
-st.set_page_config(page_title="Stock Prediction Bi-LSTM", layout="wide")
-st.title("📈 Stock Price Prediction - Bi-LSTM (7-Day)")
-
-
-
-st.success(f"Model Loaded: {model.input_shape}")
-
-ticker = st.text_input("Enter Stock Ticker (e.g., RELIANCE.NS, TCS.NS, AAPL)", "RELIANCE.NS")
+ticker = st.text_input("Stock ticker (e.g. AAPL, RELIANCE.NS, TCS.NS)", "AAPL").strip().upper()
 
 if st.button("Predict Next 7 Days"):
-    with st.spinner("Downloading data..."):
-        df = yf.download(ticker, period="2y")
-        if df.empty:
-            st.error("Invalid ticker or no data.")
-            st.stop()
+    try:
+        with st.spinner("Downloading data..."):
+            df = get_data(ticker)
+    except Exception as error:
+        st.error(f"Could not download data: {error}")
+        st.stop()
+    if len(df) < STEPS:
+        st.error("Invalid ticker or not enough price history. Try again later if the ticker is correct.")
+        st.stop()
 
-        data = df[['Close']].values
-        scaler = MinMaxScaler()
-        scaled = scaler.fit_transform(data)
+    prices = forecast(model, df)
+    last_close = float(df["Close"].iloc[-1])
+    dates = pd.bdate_range(df.index[-1] + pd.offsets.BDay(1), periods=DAYS)
 
-        last_60 = scaled[-60:]
-        last_60 = last_60.reshape(1, 60, 1)
-        # If your model trained on 3 features, it expects 3. If 1 feature, it still works with this fix:
-        if model.input_shape[2] == 3:
-            last_60 = np.repeat(last_60, 3, axis=2)
-
-        future_preds = []
-        curr = last_60.copy()
-        for i in range(7):
-            pred = model.predict(curr, verbose=0)
-            future_preds.append(pred[0,0])
-            # slide window
-            new_val = np.array([[[pred[0,0]]*curr.shape[2]]])
-            curr = np.concatenate((curr[:,1:,:], new_val), axis=1)
-
-        future_preds = scaler.inverse_transform(np.array(future_preds).reshape(-1,1))
-
-        # FIXED DATES - No more 1970 bug
-        last_date = df.index[-1]
-        future_dates = pd.date_range(start=last_date + pd.Timedelta(days=1), periods=7, freq='B')
-
-        # Plot
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(x=df.index[-60:], y=df['Close'][-60:], name="Last 60 Days Close"))
-        fig.add_trace(go.Scatter(x=future_dates, y=future_preds.flatten(), name="Predicted Next 7 Days", mode='markers+lines', line=dict(color='red')))
-        st.plotly_chart(fig, use_container_width=True)
-
-        pred_df = pd.DataFrame({"Date": future_dates, "Predicted Close": future_preds.flatten()})
-        st.table(pred_df)
+    st.metric("Last close", f"{last_close:,.2f}")
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=df.index[-STEPS:], y=df["Close"].tail(STEPS), name="Last 60 days"))
+    fig.add_trace(go.Scatter(x=dates, y=prices, name="Forecast", mode="lines+markers"))
+    st.plotly_chart(fig, use_container_width=True)
+    st.table(pd.DataFrame({
+        "Date": dates.strftime("%Y-%m-%d"),
+        "Predicted close": prices.round(2),
+        "Change from last close": [f"{(p / last_close - 1) * 100:+.1f}%" for p in prices],
+    }))
+    st.caption("Dates skip weekends but not market holidays.")
