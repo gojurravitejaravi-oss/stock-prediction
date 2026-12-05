@@ -44,5 +44,6 @@ streamlit run app.py
 - The price scaler was not saved from training, so the app refits it on the latest data
 - Other tickers are experimental
 - Forecast dates skip weekends but not market holidays
+- 📊 **Evaluation:** In a backtest on 10 US stocks (2013–2018), the model's average 7-day forecast error was 5.6%, versus 2.2% for a "price stays the same" baseline. See [results](stock_evaluation_results.pdf).
 
 ##
