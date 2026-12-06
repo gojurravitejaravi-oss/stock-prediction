@@ -2,7 +2,7 @@
 
 A learning project that forecasts the next 7 closing prices with a Bidirectional LSTM.
 
-🔗 **Live Demo:** https://stock-prediction-dvs5wejpqephcuyyjjlfcu.streamlit.app/
+🔗 **Live Demo:** [Vercel](https://stock-prediction-lilac.vercel.app/) · [Streamlit](https://stock-prediction-dvs5wejpqephcuyyjjlfcu.streamlit.app/)
 
 ⚠️ **Not financial advice.**
 
